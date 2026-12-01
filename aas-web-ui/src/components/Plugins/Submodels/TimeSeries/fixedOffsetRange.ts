@@ -16,12 +16,6 @@ export function isUnselectedTime (value: string, endpoint: 'start' | 'end'): boo
     : /^9999-12-31T23:59:59(?:\.(?:0+|9+))?Z$/.test(value)
 }
 
-export function dateTimeArgument (name: 'StartTime' | 'EndTime', value: string) {
-  return { value: { modelType: 'Property', idShort: name, valueType: 'xs:dateTime', value,
-    semanticId: { type: 'ExternalReference', keys: [{ type: 'GlobalReference', value: `https://admin-shell.io/idta/TimeSeries/Segment/${name}/1/1` }] },
-  } }
-}
-
 export function offsetLabel (minutes: number): string {
   const absolute = Math.abs(minutes)
   return `UTC${minutes < 0 ? '-' : '+'}${String(Math.floor(absolute / 60)).padStart(2, '0')}:${String(absolute % 60).padStart(2, '0')}`

@@ -1,5 +1,5 @@
 <template>
-  <v-container class="pa-0" :class="{ 'read-records-operation': Boolean(readRecordsBounds) }" fluid>
+  <v-container class="pa-0" :class="{ 'read-records-operation': hasTimespanInput }" fluid>
     <v-card v-if="localOperationObject" class="mt-4" color="elevatedCard">
       <!-- Operation with Variable(s) -->
       <v-list
@@ -26,16 +26,8 @@
               }}</v-list-item-title>
             </v-list-item>
 
-            <ReadRecordsRangePicker
-              v-if="variableType.type === 'inputVariables' && readRecordsBounds"
-              :disabled="!variablesEditable || loading"
-              :end-value="readRecordsBounds.end.value || ''"
-              :start-value="readRecordsBounds.start.value || ''"
-              @editing="rangeEditing = $event"
-              @update-range="updateReadRecordsRange"
-            />
             <!-- List with the Fields belonging to the Variable Type -->
-            <v-card v-for="(variable, i) in visibleVariables(variableType.type)" :key="i" class="mb-3">
+            <v-card v-for="(variable, i) in localOperationObject[variableType.type]" :key="i" class="mb-3">
               <!-- Variable Description -->
               <DescriptionElement
                 v-if="variable.value && variable.value.description"
@@ -115,20 +107,20 @@
               v-if="isEditable"
               class="mr-3 operation-clear"
               color="primary"
-              :elevation="readRecordsBounds ? 0 : undefined"
+              :elevation="hasTimespanInput ? 0 : undefined"
               size="small"
               variant="outlined"
               @click="clearFields()"
             >clear</v-btn>
             <!-- Execute-Button -->
             <v-btn
-              :class="readRecordsBounds ? 'operation-execute' : 'text-buttonText'"
+              :class="hasTimespanInput ? 'operation-execute' : 'text-buttonText'"
               color="primary"
               :disabled="rangeIncomplete"
-              :elevation="readRecordsBounds ? 0 : undefined"
+              :elevation="hasTimespanInput ? 0 : undefined"
               :loading="loading"
               size="small"
-              :variant="readRecordsBounds ? 'flat' : 'elevated'"
+              :variant="hasTimespanInput ? 'flat' : 'elevated'"
               @click="executeOperation()"
             >execute</v-btn>
           </template>
@@ -150,7 +142,6 @@
 </template>
 
 <script lang="ts" setup>
-  import { type RecordRange, recordRangeValid } from '@/components/Plugins/Submodels/TimeSeries/fixedOffsetRange'
   import { isTimespanRange, timespanHasBounds } from '@/components/Plugins/Submodels/TimeSeries/timespan'
   import { useRequestHandling } from '@/composables/RequestHandling'
   import { useNavigationStore } from '@/store/NavigationStore'
@@ -185,20 +176,10 @@
   const loading = ref(false)
   const invokeAsynchronously = ref(true)
   const rangeEditing = ref(false)
-  const readRecordsBounds = computed(() => {
-    if (localOperationObject.value.idShort !== 'ReadRecords') return null
-    const inputs = localOperationObject.value.inputVariables || []
-    const bound = (name: string) => inputs.find((variable: any) => variable.value?.idShort === name
-      && variable.value.modelType === 'Property' && variable.value.valueType === 'xs:dateTime')?.value
-    const start = bound('StartTime')
-    const end = bound('EndTime')
-    return start && end ? { start, end } : null
-  })
-  const rangeIncomplete = computed(() => rangeEditing.value || timespanIncomplete.value
-    || Boolean(readRecordsBounds.value && !recordRangeValid(readRecordsBounds.value.start.value, readRecordsBounds.value.end.value)))
+  const rangeIncomplete = computed(() => rangeEditing.value || timespanIncomplete.value)
   const hasTimespanInput = computed(() => localOperationObject.value.inputVariables?.some((variable: any) => isTimespanRange(variable.value)))
   const timespanIncomplete = computed(() => localOperationObject.value.inputVariables?.some((variable: any) => isTimespanRange(variable.value) && !timespanHasBounds(variable.value)))
-  const variablesEditable = computed(() => (props.isEditable || hasTimespanInput.value || Boolean(readRecordsBounds.value)) && props.invocationAvailable)
+  const variablesEditable = computed(() => (props.isEditable || hasTimespanInput.value) && props.invocationAvailable)
   let invocationController: AbortController | undefined
   let invocationGeneration = 0
 
@@ -238,17 +219,6 @@
     if (!localOperationObject.value.outputVariables) {
       localOperationObject.value.outputVariables = []
     }
-  }
-
-  function visibleVariables (type: string): any[] {
-    return (localOperationObject.value[type] || []).filter((variable: any) => !(type === 'inputVariables'
-      && readRecordsBounds.value && ['StartTime', 'EndTime'].includes(variable.value?.idShort)))
-  }
-
-  function updateReadRecordsRange (range: RecordRange): void {
-    if (!readRecordsBounds.value) return
-    readRecordsBounds.value.start.value = range.start
-    readRecordsBounds.value.end.value = range.end
   }
 
   function timespanPickerTimestamp (value: unknown): string {

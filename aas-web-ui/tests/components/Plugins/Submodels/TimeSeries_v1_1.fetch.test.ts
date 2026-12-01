@@ -155,8 +155,7 @@ describe('TimeSeries_v1_1.vue fetch behavior', () => {
     await vi.waitFor(() => expect(vm.isFetching).toBe(false))
     expect(postRequestMock.mock.calls[0][0]).toBe('/submodels/time-series/submodel-elements/ReadRecords/invoke')
     expect(JSON.parse(postRequestMock.mock.calls[0][1]).inputArguments.map((argument: any) => argument.value)).toEqual([
-      expect.objectContaining({ modelType: 'Property', idShort: 'StartTime', value: start }),
-      expect.objectContaining({ modelType: 'Property', idShort: 'EndTime', value: new Date(Date.parse(stop) - 1).toISOString() }),
+      expect.objectContaining({ modelType: 'Range', idShort: 'Timespan', min: start, max: new Date(Date.parse(stop) - 1).toISOString() }),
       expect.objectContaining({ idShort: 'Fields', value: '["rpm"]' }),
     ])
     expect(vm.timeSeriesValues).toEqual([[{ time: start, value: 1200 }]])
