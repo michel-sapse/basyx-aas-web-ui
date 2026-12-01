@@ -7,14 +7,11 @@ describe('ReadRecords operation contract', () => {
     const range = resolveTimeRange({ mode: 'absolute', start: '2026-11-09', stop: '2026-11-05', calendar: true })
     const request = JSON.parse(readRecordsRequest(range, ['pressure', 'rpm']))
     expect(request.inputArguments[0].value).toMatchObject({
-      idShort: 'StartTime', modelType: 'Property', valueType: 'xs:dateTime', value: range.start,
-      semanticId: { keys: [{ type: 'GlobalReference', value: 'https://admin-shell.io/idta/TimeSeries/Segment/StartTime/1/1' }] },
+      idShort: 'Timespan', modelType: 'Range', valueType: 'xs:dateTime', min: range.start, max: new Date(range.stopMs - 1).toISOString(),
+      semanticId: { keys: [{ type: 'GlobalReference', value: 'https://admin-shell.io/idta/TimeSeries/Timespan/1/1' }] },
     })
-    expect(request.inputArguments[1].value).toMatchObject({
-      idShort: 'EndTime', modelType: 'Property', valueType: 'xs:dateTime', value: new Date(range.stopMs - 1).toISOString(),
-    })
-    expect(request.inputArguments[2].value.value).toBe('[' + '"pressure","rpm"' + ']')
-    expect(request.inputArguments).toHaveLength(3)
+    expect(request.inputArguments[1].value.value).toBe('[' + '"pressure","rpm"' + ']')
+    expect(request.inputArguments).toHaveLength(2)
   })
 
   it('maps completed operation records to independent datasets', () => {

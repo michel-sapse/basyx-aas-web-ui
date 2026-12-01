@@ -28,10 +28,9 @@ test('exposes a reproducible operation failure', () => {
   const args = [...input(), { value: { idShort: 'SimulateError', value: 'true' } }]
   assert.equal(execute(args).success, false)
 })
-test('ReadRecords accepts the two property inputs and returns a named Records collection', () => {
+test('ReadRecords accepts one Timespan Range and returns a named Records collection', () => {
   const args = [
-    { value: { idShort: 'StartTime', modelType: 'Property', valueType: 'xs:dateTime', value: '2026-11-24T10:00:00+01:00' } },
-    { value: { idShort: 'EndTime', modelType: 'Property', valueType: 'xs:dateTime', value: '2026-11-24T09:05:00Z' } },
+    { value: { idShort: 'Timespan', modelType: 'Range', valueType: 'xs:dateTime', min: '2026-11-24T10:00:00+01:00', max: '2026-11-24T09:05:00Z' } },
   ]
   const result = executeReadRecords(args)
   expectRecords(result, 2)
@@ -44,10 +43,12 @@ test('ReadRecords accepts the two property inputs and returns a named Records co
   assert.deepEqual(result.outputArguments[0].value.value[1].value.map(field => field.value), [
     '2026-11-24T09:05:00Z', '21', '46', '435', '1250', '1014', '3',
   ])
-  assert.throws(() => executeReadRecords(args.slice(0, 1)))
-  args[0].value.value = '2026-11-25T00:00:00Z'
+  assert.throws(() => executeReadRecords([]))
+  assert.throws(() => executeReadRecords([...args, ...args]))
+  assert.throws(() => executeReadRecords(['StartTime', 'EndTime'].map(idShort => ({ value: { idShort, modelType: 'Property', valueType: 'xs:dateTime', value: '2026-11-24T09:00:00Z' } }))))
+  args[0].value.min = '2026-11-25T00:00:00Z'
   assert.throws(() => executeReadRecords(args))
-  args[1].value.value = '2026-11-26T00:00:00Z'
+  args[0].value.max = '2026-11-26T00:00:00Z'
   expectRecords(executeReadRecords(args), 0)
 })
 
@@ -58,8 +59,7 @@ function expectRecords (result: ReturnType<typeof executeReadRecords>, count: nu
 }
 test('returns 25 records at five-minute intervals for pagination', () => {
   const result = executeReadRecords([
-    { value: { idShort: 'StartTime', modelType: 'Property', valueType: 'xs:dateTime', value: '2026-11-24T09:00:00Z' } },
-    { value: { idShort: 'EndTime', modelType: 'Property', valueType: 'xs:dateTime', value: '2026-11-24T11:00:00Z' } },
+    { value: { idShort: 'Timespan', modelType: 'Range', valueType: 'xs:dateTime', min: '2026-11-24T09:00:00Z', max: '2026-11-24T11:00:00Z' } },
   ])
   expectRecords(result, 25)
   assert.equal(result.outputArguments[0].value.value[24].value[0].value, '2026-11-24T11:00:00Z')

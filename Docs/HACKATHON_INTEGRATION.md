@@ -7,9 +7,9 @@ It is not the source branch for an upstream feature PR.
 
 - `feature/operation-result-table` (`ef7f3a7`): output rendering, temporary
   invocation results, search, filters, column selection and CSV export.
-- `feat/readrecords-date-time-picker` (`baeb49a`): theme-aware, responsive
+- `feat/readrecords-date-time-picker` (`95c5a74`): theme-aware, responsive
   ReadRecords date-time selection with fixed-height quick ranges, automatic
-  updates and support for both Timespan Range and legacy start/end inputs.
+  updates and Timespan Range inputs only.
 - `query_favorites` (`2c5590a`): named advanced AAS-search query favorites,
   saved in browser localStorage with edit, run and delete controls.
 - `feat/spatial-layout-preview` (`b0d6f0d`): spatial placement preview and
@@ -32,8 +32,8 @@ result renderer/store. Tests retain both component stub sets and Pinia setup.
 
 The date-time picker expects canonical UTC milliseconds, while repositories can
 return valid bounds without fractional seconds or with explicit offsets. The
-integration-only `pickerTimestamp` adapter normalizes the picker view and
-validation without rewriting stored/invocation values just by opening the view.
+Timespan display adapter normalizes the picker view without rewriting
+stored/invocation values just by opening the view.
 Valid changed selections are applied automatically; unchanged bounds retain
 their original backend lexical representation. The payload test compares the
 exact instants rather than requiring optional zero milliseconds in the string.

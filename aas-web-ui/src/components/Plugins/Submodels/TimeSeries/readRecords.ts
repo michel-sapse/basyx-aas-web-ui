@@ -1,5 +1,5 @@
 import type { ResolvedTimeRange } from './timeRange'
-import { dateTimeArgument } from './fixedOffsetRange'
+import { timespanArgument } from './timespan'
 
 export const READ_RECORDS_SEMANTIC_ID = 'urn:basyx:timeseries:read-records:1'
 
@@ -24,9 +24,8 @@ export function readRecordsOperationPath (submodel: any, segment: any): string |
 export function readRecordsRequest (range: ResolvedTimeRange, fields: string[]): string {
   return JSON.stringify({
     inputArguments: [
-      dateTimeArgument('StartTime', new Date(range.startMs).toISOString()),
-      // Visualization ranges are half-open; the operation's EndTime is inclusive.
-      dateTimeArgument('EndTime', new Date(range.stopMs - 1).toISOString()),
+      // Visualization ranges are half-open; Timespan max is inclusive.
+      { value: { ...timespanArgument(range).value, max: new Date(range.stopMs - 1).toISOString() } },
       { value: { modelType: 'Property', idShort: 'Fields', valueType: 'xs:string', value: JSON.stringify(fields) } },
     ],
     timeout: 'PT30S',

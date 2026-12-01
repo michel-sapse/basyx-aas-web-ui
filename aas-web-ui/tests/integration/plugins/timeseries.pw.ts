@@ -137,11 +137,9 @@ test('timeseries plugin is reachable in the example runtime', async ({ page }) =
   const query = linkedResponse.request().postData() || ''
   if (linkedResponse.url().endsWith('/ReadRecords/invoke')) {
     const inputs = JSON.parse(query).inputArguments
-    const start = inputs.find((argument: any) => argument.value.idShort === 'StartTime').value
-    const end = inputs.find((argument: any) => argument.value.idShort === 'EndTime').value
-    expect(start.modelType).toBe('Property')
-    expect(end.modelType).toBe('Property')
-    expect(Date.parse(end.value) + 1 - Date.parse(start.value)).toBe(5 * 60_000)
+    const timespan = inputs.find((argument: any) => argument.value.idShort === 'Timespan').value
+    expect(timespan.modelType).toBe('Range')
+    expect(Date.parse(timespan.max) + 1 - Date.parse(timespan.min)).toBe(5 * 60_000)
     expect((await linkedResponse.json()).executionState).toBe('Completed')
   } else {
     const rangeMatch = query.match(/range\(start: (\d{4}-\d{2}-\d{2}T.*?Z), stop: (\d{4}-\d{2}-\d{2}T.*?Z)\)/)
@@ -215,9 +213,9 @@ for (const theme of ['light', 'dark']) {
     ])
     expect(response.ok()).toBeTruthy()
     const inputs = JSON.parse(response.request().postData()!).inputArguments
-    expect(inputs.map((argument: any) => argument.value.idShort)).toEqual(['StartTime', 'EndTime', 'Fields'])
-    const start = inputs[0].value.value
-    const end = inputs[1].value.value
+    expect(inputs.map((argument: any) => argument.value.idShort)).toEqual(['Timespan', 'Fields'])
+    const start = inputs[0].value.min
+    const end = inputs[0].value.max
     expect(start).toMatch(/\.\d{3}Z$/)
     expect(end).toMatch(/\.\d{3}Z$/)
     const result = await response.json()

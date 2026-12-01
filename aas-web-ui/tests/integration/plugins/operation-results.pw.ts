@@ -44,8 +44,9 @@ test('ReadRecords results survive tree navigation and paginate without persisten
   await page.getByRole('button', { name: 'execute', exact: true }).click()
   const invocation = await invocationPromise
   const argumentsArray = invocation.postDataJSON().inputArguments
-  const startValue = argumentsArray.find((argument: { value: { idShort: string, value: string } }) => argument.value.idShort === 'StartTime').value.value
-  const endValue = argumentsArray.find((argument: { value: { idShort: string, value: string } }) => argument.value.idShort === 'EndTime').value.value
+  const timespan = argumentsArray.find((argument: { value: { idShort: string } }) => argument.value.idShort === 'Timespan').value
+  const startValue = timespan.min
+  const endValue = timespan.max
   expect(new Date(startValue).toISOString()).toBe('2026-11-24T09:00:00.000Z')
   expect(new Date(endValue).toISOString()).toBe('2026-11-24T11:00:00.000Z')
 

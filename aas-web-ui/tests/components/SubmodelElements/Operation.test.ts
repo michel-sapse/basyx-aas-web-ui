@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { dateTimeArgument, DEFAULT_END_TIME, DEFAULT_START_TIME } from '@/components/Plugins/Submodels/TimeSeries/fixedOffsetRange'
+import { DEFAULT_TIMESPAN_MAX, DEFAULT_TIMESPAN_MIN, TIMESPAN_SEMANTIC_ID } from '@/components/Plugins/Submodels/TimeSeries/timespan'
 import Operation from '@/components/SubmodelElements/Operation.vue'
 import OperationResultValue from '@/components/SubmodelElements/OperationResultValue.vue'
 
@@ -85,14 +85,14 @@ describe('Operation.vue', () => {
     return {
       ...defaultOperation, idShort: 'ReadRecords',
       inputVariables: [
-        dateTimeArgument('StartTime', DEFAULT_START_TIME),
-        dateTimeArgument('EndTime', DEFAULT_END_TIME),
+        { value: { idShort: 'Timespan', modelType: 'Range', valueType: 'xs:dateTime', min: DEFAULT_TIMESPAN_MIN, max: DEFAULT_TIMESPAN_MAX,
+          semanticId: { type: 'ExternalReference', keys: [{ type: 'GlobalReference', value: TIMESPAN_SEMANTIC_ID }] } } },
         { value: { idShort: 'Fields', modelType: 'Property', valueType: 'xs:string', value: '["rpm"]' } },
       ],
     }
   }
 
-  it('groups StartTime/EndTime and prevents execution with an incomplete draft', async () => {
+  it('edits a Timespan Range and prevents execution with an incomplete draft', async () => {
     const operation = readRecordsOperation()
     const wrapper = mountOperation(operation, true)
     await wrapper.vm.$nextTick()
@@ -109,12 +109,12 @@ describe('Operation.vue', () => {
     picker.vm.$emit('editing', false)
     await vm.executeOperation()
     const args = JSON.parse(postRequestMock.mock.calls[0][1]).inputArguments
-    expect(args.map((arg: any) => arg.value.idShort)).toEqual(['StartTime', 'EndTime', 'Fields'])
-    expect(args[0].value).toMatchObject({ modelType: 'Property', value: bounds.start })
-    expect(args[1].value).toMatchObject({ modelType: 'Property', value: bounds.end })
-    expect(operation.inputVariables[0]!.value.value).toBe(DEFAULT_START_TIME)
+    expect(args.map((arg: any) => arg.value.idShort)).toEqual(['Timespan', 'Fields'])
+    expect(args[0].value).toMatchObject({ modelType: 'Range', min: bounds.start, max: bounds.end })
+    expect(operation.inputVariables[0]!.value.min).toBe(DEFAULT_TIMESPAN_MIN)
     vm.clearFields()
-    expect(vm.localOperationObject.inputVariables[0].value.value).toBeNull()
+    expect(vm.localOperationObject.inputVariables[0].value.min).toBeNull()
+    expect(vm.localOperationObject.inputVariables[0].value.max).toBeNull()
     expect(vm.localOperationObject.inputVariables[1].value.value).toBeNull()
     expect(vm.rangeIncomplete).toBe(true)
     wrapper.unmount()
@@ -128,10 +128,21 @@ describe('Operation.vue', () => {
     expect((wrapper.vm as any).variablesEditable).toBe(false)
     wrapper.unmount()
   })
+  it('does not group date-time Properties into a Timespan picker', async () => {
+    const wrapper = mountOperation({ ...defaultOperation, idShort: 'ReadRecords', inputVariables: ['StartTime', 'EndTime'].map(idShort => ({
+      value: { idShort, modelType: 'Property', valueType: 'xs:dateTime', value: '2026-11-24T09:00:00Z' },
+    })) }, true)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findComponent({ name: 'ReadRecordsRangePicker' }).exists()).toBe(false)
+    expect(wrapper.findAllComponents({ name: 'Property' })).toHaveLength(2)
+    await wrapper.setProps({ isEditable: false })
+    expect((wrapper.vm as any).variablesEditable).toBe(false)
+    wrapper.unmount()
+  })
   it('accepts existing backend bounds without fractions or with offsets without rewriting arguments', async () => {
     const operation = readRecordsOperation()
-    operation.inputVariables[0]!.value.value = '2026-11-24T10:00:00+01:00'
-    operation.inputVariables[1]!.value.value = '2026-11-24T11:00:00Z'
+    operation.inputVariables[0]!.value.min = '2026-11-24T10:00:00+01:00'
+    operation.inputVariables[0]!.value.max = '2026-11-24T11:00:00Z'
     const wrapper = mountOperation(operation, true)
     await wrapper.vm.$nextTick()
     const picker = wrapper.getComponent({ name: 'ReadRecordsRangePicker' })
@@ -140,8 +151,8 @@ describe('Operation.vue', () => {
     expect((wrapper.vm as any).rangeIncomplete).toBe(false)
     await (wrapper.vm as any).executeOperation()
     const args = JSON.parse(postRequestMock.mock.calls[0][1]).inputArguments
-    expect(args[0].value.value).toBe('2026-11-24T10:00:00+01:00')
-    expect(args[1].value.value).toBe('2026-11-24T11:00:00Z')
+    expect(args[0].value.min).toBe('2026-11-24T10:00:00+01:00')
+    expect(args[0].value.max).toBe('2026-11-24T11:00:00Z')
     wrapper.unmount()
   })
   beforeEach(() => {
