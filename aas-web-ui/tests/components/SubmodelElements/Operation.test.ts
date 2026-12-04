@@ -28,6 +28,16 @@ vi.mock('@/store/NavigationStore', () => ({
   }),
 }))
 
+const operationInputStoreMock = vi.hoisted(() => ({
+  rangeFor: vi.fn<(key: string) => { min: string, max: string } | undefined>(() => undefined),
+  setRange: vi.fn(),
+  clearRange: vi.fn(),
+}))
+
+vi.mock('@/store/OperationInputStore', () => ({
+  useOperationInputStore: () => operationInputStoreMock,
+}))
+
 const defaultOperation = {
   path: 'https://example.test/submodels/sm/submodel-elements/op-a',
   modelType: 'Operation',
@@ -120,9 +130,11 @@ describe('Operation.vue', () => {
     wrapper.unmount()
   })
 
-  it('allows range argument selection in the viewer without repository editing', async () => {
+  it('disables range argument selection in the viewer (edit mode only)', async () => {
     const wrapper = mountOperation(readRecordsOperation())
     await wrapper.setProps({ isEditable: false })
+    expect((wrapper.vm as any).variablesEditable).toBe(false)
+    await wrapper.setProps({ isEditable: true })
     expect((wrapper.vm as any).variablesEditable).toBe(true)
     await wrapper.setProps({ invocationAvailable: false })
     expect((wrapper.vm as any).variablesEditable).toBe(false)
@@ -155,6 +167,32 @@ describe('Operation.vue', () => {
     expect(args[0].value.max).toBe('2026-11-24T11:00:00Z')
     wrapper.unmount()
   })
+  it('stores the chosen timespan range for the session under the owned-variable key', async () => {
+    const wrapper = mountOperation(readRecordsOperation(), true)
+    await wrapper.vm.$nextTick()
+    const picker = wrapper.getComponent({ name: 'ReadRecordsRangePicker' })
+    const bounds = { start: '2026-11-19T11:00:43.815Z', end: '2026-11-25T11:00:43.815Z' }
+    picker.vm.$emit('update-range', bounds)
+    expect(operationInputStoreMock.setRange).toHaveBeenCalledWith(
+      `${defaultOperation.path}#/inputVariables/0/value`,
+      { min: bounds.start, max: bounds.end },
+    )
+    wrapper.unmount()
+  })
+  it('hydrates the timespan input from the session store on mount', async () => {
+    const stored = { min: '2026-01-02T00:00:00.000Z', max: '2026-01-05T00:00:00.000Z' }
+    operationInputStoreMock.rangeFor.mockReturnValue(stored)
+    const wrapper = mountOperation(readRecordsOperation(), true)
+    await wrapper.vm.$nextTick()
+    const vm = wrapper.vm as any
+    expect(operationInputStoreMock.rangeFor).toHaveBeenCalledWith(`${defaultOperation.path}#/inputVariables/0/value`)
+    expect(vm.localOperationObject.inputVariables[0].value.min).toBe(stored.min)
+    expect(vm.localOperationObject.inputVariables[0].value.max).toBe(stored.max)
+    const picker = wrapper.getComponent({ name: 'ReadRecordsRangePicker' })
+    expect(picker.props('startValue')).toBe(stored.min)
+    expect(picker.props('endValue')).toBe(stored.max)
+    wrapper.unmount()
+  })
   beforeEach(() => {
     postRequestMock.mockReset()
     getRequestMock.mockReset()
@@ -162,6 +200,10 @@ describe('Operation.vue', () => {
     dispatchSnackbarMock.mockReset()
     dispatchTriggerAASListReloadMock.mockReset()
     dispatchTriggerTreeviewReloadMock.mockReset()
+    operationInputStoreMock.rangeFor.mockReset()
+    operationInputStoreMock.rangeFor.mockReturnValue(undefined)
+    operationInputStoreMock.setRange.mockReset()
+    operationInputStoreMock.clearRange.mockReset()
 
     postRequestMock.mockResolvedValue(acceptedResponse())
     getRequestMock.mockResolvedValue({

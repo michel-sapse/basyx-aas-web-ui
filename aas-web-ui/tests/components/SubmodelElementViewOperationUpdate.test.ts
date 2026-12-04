@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TIMESPAN_SEMANTIC_ID } from '@/components/Plugins/Submodels/TimeSeries/timespan'
 import OperationResultValue from '@/components/SubmodelElements/OperationResultValue.vue'
 import SubmodelElementView from '@/components/SubmodelElementView.vue'
 import { useOperationResultStore } from '@/store/OperationResultStore'
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   fetchSme: vi.fn(),
   mutateOperation: vi.fn(),
   reloadTree: vi.fn(),
+  rangeFor: vi.fn<(key: string) => { min: string, max: string } | undefined>(() => undefined),
   selectedNode: null as any,
 }))
 
@@ -39,6 +41,10 @@ vi.mock('@/store/NavigationStore', () => ({
     getAutoSync: { state: false, interval: 3000 },
     dispatchTriggerTreeviewReload: mocks.reloadTree,
   }),
+}))
+
+vi.mock('@/store/OperationInputStore', () => ({
+  useOperationInputStore: () => ({ rangeFor: mocks.rangeFor, setRange: vi.fn(), clearRange: vi.fn() }),
 }))
 
 vi.mock('@/composables/AAS/OperationTreeMutation', () => ({
@@ -126,6 +132,41 @@ describe('SubmodelElementView Operation-owned inline updates', () => {
     expect(wrapper.findComponent(OperationResultValue).props('element').value).toEqual([{ modelType: 'Property', idShort: 'Temperature', value: '20.5', valueType: 'xs:double' }])
     expect(mocks.selectedNode.value).toEqual([])
     expect(mocks.mutateOperation).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('overlays a transient session timespan selection onto the read-only Range view', async () => {
+    mocks.selectedNode = decorateResolvedOperationNode(
+      { modelType: 'Range', idShort: 'Timespan', valueType: 'xs:dateTime', min: '2026-01-01T00:00:00Z', max: '2026-01-02T00:00:00Z',
+        semanticId: { type: 'ExternalReference', keys: [{ type: 'GlobalReference', value: TIMESPAN_SEMANTIC_ID }] } },
+      '/operations/op',
+      ['inputVariables', 0, 'value'],
+    )
+    mocks.rangeFor.mockReturnValue({ min: '2026-05-05T00:00:00.000Z', max: '2026-05-09T00:00:00.000Z' })
+    const slotStub = { template: '<div><slot /></div>' }
+    const wrapper = mount(SubmodelElementView, {
+      global: {
+        plugins: [createPinia()],
+        stubs: {
+          'v-container': slotStub,
+          'v-card': slotStub,
+          'v-list': slotStub,
+          'v-divider': true,
+          'Range': {
+            name: 'Range',
+            props: ['rangeObject'],
+            template: '<div data-testid="range">{{ rangeObject.min }}|{{ rangeObject.max }}</div>',
+          },
+          'IdentificationElement': true,
+          'LastSync': true,
+          'SemanticID': true,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(mocks.rangeFor).toHaveBeenCalledWith('/operations/op#/inputVariables/0/value')
+    expect(wrapper.get('[data-testid="range"]').text()).toBe('2026-05-05T00:00:00.000Z|2026-05-09T00:00:00.000Z')
     wrapper.unmount()
   })
 })
