@@ -4,19 +4,19 @@
 
 This document is a starting point for asking the Eclipse BaSyx AAS Web UI maintainers whether three independently reviewable contributions would be welcome. It describes the implementation as it exists, not a promise that every proposed capability is already complete.
 
-Source reviewed: **1 December 2026**. The original reviewed integration snapshot is `59188a9ca1bfcb973f7109b74de1784135931d6a`. The Date Picker scope was subsequently narrowed to Timespan Range only at `95c5a74`, with matching integration demo changes. The updated integration passed 2,611 unit/component tests, type-check, and targeted lint; the demo service passed eight tests. Browser validation listed below remains historical and was not rerun for this scope change.
+Source reviewed: **1 December 2026**, with date-time picker refinements reviewed **4 December 2026**. The original reviewed integration snapshot is `59188a9ca1bfcb973f7109b74de1784135931d6a`. The Date Picker scope was subsequently narrowed to Timespan Range only at `95c5a74`, with matching integration demo changes. It was then refined on the `feat/readrecords-date-time-picker` branch (head `5fbaa3c`): operation inputs are editable only in edit mode, and a complete Timespan selection is mirrored into the read-only Timespan detail view through a session-only store (commits `096af4c`, `5fbaa3c`). The earlier integration snapshot passed 2,611 unit/component tests, type-check, and targeted lint, and the demo service passed eight tests; the date-time picker branch adds further store and detail-view tests. Browser validation listed below remains historical and was not rerun for these changes.
 
 - Upstream: https://github.com/eclipse-basyx/basyx-aas-web-ui
 - Contributor fork: https://github.com/michel-sapse/basyx-aas-web-ui
 - Proposed delivery: **three separate PRs**, not one PR from the integration branch.
-- `integration/hackathon-ui` combines the features for testing and image builds. It also contains an unrelated Spatial Layout feature, which is **outside these proposals**.
+- `integration/hackathon-ui` combines the features for testing and image builds. It also contains an unrelated Spatial Layout feature (delivered separately from branch `feat/spatial-layout-preview`), which is **outside these proposals**.
 - Screenshots will be supplied separately. Placeholders identify useful captures.
 - No upstream acceptance, review, or Eclipse Contributor Agreement completion is implied by this document.
 
 | Proposal | Source branch | Reviewed feature commit |
 | --- | --- | --- |
 | Named advanced AAS query favorites | `query_favorites` | `2c5590a` |
-| Date-time range picker for operation inputs | `feat/readrecords-date-time-picker` | `95c5a74` |
+| Date-time range picker for operation inputs | `feat/readrecords-date-time-picker` | `5fbaa3c` |
 | Read-only operation result table | `feature/operation-result-table` | `ef7f3a7` |
 
 **Packaging caveat:** the integration branch contains combined browser tests and demo fixtures. Changes needed by a standalone feature must be brought into the appropriate feature branch before preparing its upstream PR.
@@ -164,6 +164,8 @@ The primary proposal is an **Operation input editor**. It does not claim complet
 - Responsive arrangement based on **picker container width**, not only viewport width: calendar and time controls sit side by side when space permits; time controls stack below the calendar in a narrower panel; quick ranges use a two-column layout in the smallest panels.
 - A summary of the applied start/end timestamps and a **Clear range** action at the top. No duration badge and no visible Apply range/Cancel buttons.
 - Automatically copy complete, valid selections into the local invocation arguments. This is **not an automatic backend invocation**.
+- Expose the picker and the other operation-input editors **only in edit mode**; in display mode the inputs are read-only, consistent with the rest of the UI.
+- Mirror a complete selection into the read-only `Timespan` Range detail view through a session-only store, so navigating to that element shows the same range. The reflection is transient (lost on reload) and is **never written to the repository**.
 - Block Execute while an edit is incomplete or invalid.
 - Retain original bounds when merely opening the editor; changed selections are emitted as canonical UTC timestamps with millisecond precision.
 - Treat supported year-0001/year-9999 default sentinel bounds as unselected and start the calendar at the current month.
@@ -195,7 +197,9 @@ For a Timespan Range, the invocation retains **one argument**:
 
 The date-time picker supports the Timespan Range contract only. It does not group StartTime/EndTime Properties or translate the Range into a legacy pair. Ordinary Properties still use the generic Operation editor. Other operation inputs remain separate. Editing changes the Operation component's local copy; it does not issue a repository PUT to redefine the stored operation. The backend must implement the Timespan Range argument contract.
 
-**Clear range currently clears the editable draft and signals an incomplete edit; it does not erase the last applied parent bounds.** Execute remains blocked until a complete selection is made. Escape still restores the edit-session snapshot, and Enter confirms/normalizes the selection, although there are no visible Apply/Cancel actions.
+The selected range is additionally held in a **session-only input store** (`store/OperationInputStore.ts`), keyed by the operation-owned node path `${operationPath}#/inputVariables/<i>/value`. The read-only `Timespan` Range detail view derives the same key and overlays the stored `min/max`, so the ReadRecords picker and the detail view stay consistent without any repository write. The store is in-memory only and is cleared on reload; reopening the picker re-hydrates a prior selection from it. This keeps the input parameters purely a control for a single invocation, as intended.
+
+**Clear range currently clears the editable draft and signals an incomplete edit; it does not erase the last applied parent bounds.** Clearing also removes the matching session-store entry, so the read-only detail view falls back to the stored definition. Execute remains blocked until a complete selection is made. Escape still restores the edit-session snapshot, and Enter confirms/normalizes the selection, although there are no visible Apply/Cancel actions.
 
 ### Architecture and components
 
@@ -211,12 +215,15 @@ Paths below are relative to `aas-web-ui/src/`.
 | `.../RangeTimeControl.vue` | Typed/selected time parts and keyboard interaction. |
 | `.../fixedOffsetRange.ts` | Pure date parsing, fixed-offset conversion, validation, defaults, ordering, and preset calculations. |
 | `.../timespan.ts` | Timespan recognition, bounds checks, and related Time Series argument helpers. |
+| `store/OperationInputStore.ts` | Session-only Pinia store holding the transient Timespan selection per operation-input variable; never persisted. |
+| `components/SubmodelElementView.vue` | Overlays the session-stored range onto the read-only `Timespan` Range detail view (`rangeObjectForDisplay`) and gates operation-input editing to edit mode. |
 
 ```text
 Operation local arguments -> shared range picker -> form/calendar/time controls
   <- update-range { start, end }
   <- editing flag indicating incomplete/invalid edit
 Operation maps bounds -> inputArguments -> existing invocation implementation
+Operation -> OperationInputStore (session only) -> SubmodelElementView read-only Timespan view
 ```
 
 The feature branch also contains the older `TimespanRangeInput.vue` and `TimeWheelPicker.vue`/`TimeWheelColumn.vue` path for other Range rendering. Replacing the Operation picker does not unify every date/time control in the application.
@@ -237,7 +244,8 @@ Its result parser is narrower than the generic Operation view's collection-of-re
 | Precision | Changed values have millisecond precision. No leap-second handling or general arbitrary-fraction XML Schema date-time support is established. |
 | Definition bounds | Non-sentinel `min/max` values are treated as initial argument values, not enforced as a separate allowed-selection interval. The Range's bounds and an input constraint are not interchangeable. |
 | Timestamp normalization | The Timespan path normalizes valid initial bounds for display without rewriting the invocation values merely on opening. General date-time precision and timezone validation still need review. |
-| Clear/rollback UX | Clear resets the draft, not the applied argument. Escape can roll back auto-applied edits. Confirm these semantics with maintainers rather than presenting them as settled upstream behavior. |
+| Clear/rollback UX | Clear resets the draft, not the applied argument, and drops the session-store entry. Escape can roll back auto-applied edits. Confirm these semantics with maintainers rather than presenting them as settled upstream behavior. |
+| Transient input reflection | A complete selection is mirrored into the read-only Timespan detail view through a session-only store and is never persisted. Confirm this transient cross-view reflection is the desired behavior rather than a stored input default, and agree where such transient UI state should live. |
 | Multiple range inputs | `Operation.vue` currently uses one shared `rangeEditing` flag. Multiple supported range arguments need explicit validation/testing of independent edit states. |
 | Localization | Date labels/parser use English month names and messages. Locale-dependent formats and upstream translation integration remain work items. |
 | Scope and reuse | The branch includes chart integration, old wheel-based editors, and generic Range rendering changes. Agree which belong in the first PR and avoid parallel, inconsistent time-input implementations. |
@@ -247,9 +255,10 @@ Its result parser is narrower than the generic Operation view's collection-of-re
 
 - Pure utility tests for parsing, presets, fixed-offset conversion, defaults, and range ordering.
 - Picker component tests for auto-apply, incomplete/invalid input blocking, clear, keyboard rollback, focus preservation, and 24-hour time.
+- Session-store and detail-view tests: the transient store's set/get/clear behavior, that a complete picker selection writes the correct per-variable key, and that the read-only `Timespan` detail view overlays the stored range.
 - Browser tests for light/dark/custom theme tokens, fixed preset height, wide/narrow panel layouts, and Timespan payloads.
 - The Timespan browser regression uses a mocked backend response: it proves **UI payload shape and preservation of initial lexical bounds**, not actual production backend support.
-- Relevant tests: `tests/components/Plugins/Submodels/TimeSeries/ReadRecordsRangePicker.test.ts`, `fixedOffsetRange.test.ts`, `tests/integration/plugins/readrecords-theme.pw.ts`, and related Operation tests.
+- Relevant tests: `tests/components/Plugins/Submodels/TimeSeries/ReadRecordsRangePicker.test.ts`, `fixedOffsetRange.test.ts`, `tests/store/OperationInputStore.test.ts`, `tests/components/SubmodelElements/Operation.test.ts`, `tests/components/SubmodelElementViewOperationUpdate.test.ts`, `tests/integration/plugins/readrecords-theme.pw.ts`, and related Operation tests.
 
 ### Questions for maintainers
 
@@ -395,7 +404,7 @@ Although the table uses `v-data-table-server` to render an externally prepared p
 
 ### Existing evidence
 
-The combined integration snapshot previously passed **2,610 tests in 246 files**, lint, and type-check. The final AMD64/ARM64 image build also completed with tests enabled. These figures include other repository features and must **not** be presented as per-feature coverage totals.
+The combined integration snapshot previously passed **2,610 tests in 246 files**, lint, and type-check in a full checkout. The AMD64 integration image was rebuilt on **4 December 2026** with the quality gate enabled. Because the Docker build context is the `aas-web-ui` package alone, the Spatial Layout example-integrity suites — which import repo-root `examples/SpatialLayout` artifacts that lie outside that context — were decoupled from the package-only gate on the integration branch (a vitest exclusion applied only when `examples/` is absent, plus a type-check scope change); lint, type-check, and all other suites still run during the image build. These figures include other repository features and must **not** be presented as per-feature coverage totals.
 
 Combined browser checks covered favorites, result-table workflows, Timespan invocation payloads, and picker theme/responsiveness. One navigation test failed once and passed on the subsequent individual rerun; mention this when evaluating E2E stability. The reported real-system Execute lockout remains open despite the passing mocked/local workflows.
 
@@ -417,6 +426,7 @@ The local development servers were later stopped by a harness restart. No fresh 
 
 - The unrelated Spatial Layout feature.
 - Artifactory/Kyma-specific deployment configuration or infrastructure changes.
+- The integration-only build-gate change that decouples the Spatial Layout example-integrity suites from the package-only Docker build (`vitest.config.mts`, `tsconfig.test.json`); it exists for the combined image build and is not needed by any single feature PR.
 - Local public configuration overrides or regenerated WASM artifacts.
 - A combined integration-only history presented as a single feature PR.
 - Claims that mocked backend tests establish compatibility with every production backend.
