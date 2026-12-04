@@ -45,7 +45,7 @@
                 :end-value="timespanPickerTimestamp(variable.value.max)"
                 :start-value="timespanPickerTimestamp(variable.value.min)"
                 @editing="rangeEditing = $event"
-                @update-range="updateOperationRange({ min: $event.start, max: $event.end }, variable.value)"
+                @update-range="updateOperationRange({ min: $event.start, max: $event.end }, variable.value, i)"
               />
 
               <Property
@@ -145,9 +145,12 @@
   import { isTimespanRange, timespanHasBounds } from '@/components/Plugins/Submodels/TimeSeries/timespan'
   import { useRequestHandling } from '@/composables/RequestHandling'
   import { useNavigationStore } from '@/store/NavigationStore'
+  import { useOperationInputStore } from '@/store/OperationInputStore'
+  import { serializeOperationLocator } from '@/utils/AAS/OperationTreeUtils'
 
   // Stores
   const navigationStore = useNavigationStore()
+  const operationInputStore = useOperationInputStore()
 
   // Composables
   const { postRequest, getRequest, errorHandler } = useRequestHandling()
@@ -219,6 +222,23 @@
     if (!localOperationObject.value.outputVariables) {
       localOperationObject.value.outputVariables = []
     }
+
+    // Restore any transient timespan selection made earlier this session (not persisted).
+    for (const [i, variable] of localOperationObject.value.inputVariables.entries()) {
+      if (!isTimespanRange(variable.value)) continue
+      const key = timespanInputKey(i)
+      const storedRange = key ? operationInputStore.rangeFor(key) : undefined
+      if (storedRange) {
+        variable.value.min = storedRange.min
+        variable.value.max = storedRange.max
+      }
+    }
+  }
+
+  function timespanInputKey (index: number): string | undefined {
+    const operationPath = props.operationObject?.path
+    if (typeof operationPath !== 'string' || operationPath === '') return undefined
+    return `${operationPath}#${serializeOperationLocator(['inputVariables', index, 'value'])}`
   }
 
   function timespanPickerTimestamp (value: unknown): string {
@@ -228,10 +248,14 @@
 
   function clearFields (): void {
     if (localOperationObject.value.inputVariables) {
-      for (const variable of localOperationObject.value.inputVariables) {
+      for (const [i, variable] of localOperationObject.value.inputVariables.entries()) {
         if (variable.value.modelType === 'Range') {
           variable.value.min = null
           variable.value.max = null
+          if (isTimespanRange(variable.value)) {
+            const key = timespanInputKey(i)
+            if (key) operationInputStore.clearRange(key)
+          }
         } else {
           variable.value.value = null
         }
@@ -635,9 +659,13 @@
     loading.value = false
   }
 
-  function updateOperationRange (bounds: { min: string, max: string }, variable: any): void {
+  function updateOperationRange (bounds: { min: string, max: string }, variable: any, index: number | string): void {
     variable.min = bounds.min
     variable.max = bounds.max
+    // Keep the chosen range for this session so the read-only Timespan detail view reflects it.
+    // Operation input parameters are transient controls and are intentionally not persisted.
+    const key = timespanInputKey(Number(index))
+    if (key) operationInputStore.setRange(key, bounds)
   }
 
   function updateOperationVariable (e: any, variable: any): void {

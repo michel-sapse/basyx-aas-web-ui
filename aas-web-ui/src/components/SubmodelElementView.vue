@@ -171,7 +171,7 @@
 
           <Range
             v-else-if="submodelElementData.modelType === 'Range'"
-            :range-object="submodelElementData"
+            :range-object="rangeObjectForDisplay"
           />
 
           <Entity
@@ -245,6 +245,7 @@
 
 <script lang="ts" setup>
   import { useRoute } from 'vue-router'
+  import { isTimespanRange } from '@/components/Plugins/Submodels/TimeSeries/timespan'
   import { useConceptDescriptionHandling } from '@/composables/AAS/ConceptDescriptionHandling'
   import { useOperationTreeMutation } from '@/composables/AAS/OperationTreeMutation'
   import { useReferableUtils } from '@/composables/AAS/ReferableUtils'
@@ -252,6 +253,7 @@
   import { useAASStore } from '@/store/AASDataStore'
   import { useInfrastructureStore } from '@/store/InfrastructureStore'
   import { useNavigationStore } from '@/store/NavigationStore'
+  import { useOperationInputStore } from '@/store/OperationInputStore'
 
   // Vue Router
   const route = useRoute()
@@ -260,6 +262,7 @@
   const navigationStore = useNavigationStore()
   const aasStore = useAASStore()
   const infrastructureStore = useInfrastructureStore()
+  const operationInputStore = useOperationInputStore()
 
   // Composables
   const { fetchCds } = useConceptDescriptionHandling()
@@ -281,6 +284,14 @@
   const autoSync = computed(() => navigationStore.getAutoSync)
   const editorMode = computed(() => ['AASEditor', 'SMEditor'].includes(route.name as string))
   const operationOwned = computed(() => submodelElementData.value?.persistence?.kind === 'operation')
+  // Overlay a transient (session-only) timespan selection made in the ReadRecords picker onto the
+  // read-only Range detail view, so both views stay consistent without persisting to the repository.
+  const rangeObjectForDisplay = computed(() => {
+    const node = submodelElementData.value
+    if (!node || node.modelType !== 'Range' || !isTimespanRange(node)) return node
+    const storedRange = typeof node.path === 'string' ? operationInputStore.rangeFor(node.path) : undefined
+    return storedRange ? { ...node, min: storedRange.min, max: storedRange.max } : node
+  })
   const pendingOperationValueUpdates = new Map<string, string>()
 
   const conceptDescriptionPanelTitleStyle = {
