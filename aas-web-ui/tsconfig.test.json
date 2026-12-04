@@ -9,6 +9,13 @@
     "tests/**/*.tsx",
     "tests/**/*.vue"
   ],
+  // The SpatialLayout suites import the repo's examples/SpatialLayout artifacts, which live outside
+  // this package and are absent in the Docker image build context. Keep type-check uniform across
+  // environments by not type-checking those test files; the SpatialLayout source under src/ is still
+  // fully type-checked, and the suites still run under vitest in a full checkout (see vitest.config.mts).
+  "exclude": [
+    "tests/components/Plugins/Submodels/SpatialLayout/**"
+  ],
   "compilerOptions": {
     "composite": true,
     "rootDir": ".",
