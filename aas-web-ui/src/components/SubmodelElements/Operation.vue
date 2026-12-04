@@ -179,7 +179,7 @@
   const rangeIncomplete = computed(() => rangeEditing.value || timespanIncomplete.value)
   const hasTimespanInput = computed(() => localOperationObject.value.inputVariables?.some((variable: any) => isTimespanRange(variable.value)))
   const timespanIncomplete = computed(() => localOperationObject.value.inputVariables?.some((variable: any) => isTimespanRange(variable.value) && !timespanHasBounds(variable.value)))
-  const variablesEditable = computed(() => (props.isEditable || hasTimespanInput.value) && props.invocationAvailable)
+  const variablesEditable = computed(() => props.isEditable && props.invocationAvailable)
   let invocationController: AbortController | undefined
   let invocationGeneration = 0
 

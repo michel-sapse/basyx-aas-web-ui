@@ -117,9 +117,11 @@ describe('Operation.vue', () => {
     wrapper.unmount()
   })
 
-  it('allows range argument selection in the viewer without repository editing', async () => {
+  it('disables range argument selection in the viewer (edit mode only)', async () => {
     const wrapper = mountOperation(readRecordsOperation())
     await wrapper.setProps({ isEditable: false })
+    expect((wrapper.vm as any).variablesEditable).toBe(false)
+    await wrapper.setProps({ isEditable: true })
     expect((wrapper.vm as any).variablesEditable).toBe(true)
     await wrapper.setProps({ invocationAvailable: false })
     expect((wrapper.vm as any).variablesEditable).toBe(false)
